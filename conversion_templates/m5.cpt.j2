@@ -1,5 +1,5 @@
 {#- m5.cpt template of the QFlex gem5 machine, made by make_template.py
-    on Mon Nov 23 09:14:56 2026. Do not edit: edit the references,
+    on Sat Nov 28 16:46:49 2026. Do not edit: edit the references,
     conversion_dict.py or make_template.py and run it again.
     References: ref_1cpu_8gb.m5.cpt, ref_2cpu_8gb.m5.cpt, ref_4cpu_16gb.m5.cpt, ref_4cpu_4gb.m5.cpt, ref_4cpu_8gb.m5.cpt
     gem5 version tags: arm-ccregs arm-contextidr-el2 arm-gem5-gic-ext arm-gicv2-banked-regs arm-hdlcd-upgrade arm-miscreg-teehbr arm-sme2 arm-sve arm-sysreg-mapping-ns armv8 cpu-pid dvfs-perflevel etherswitch globals-to-root ide-dma-abort isa-is-simobject memory-per-range mempool-sections mempool-to-seworkload multiple-event-queues pci-config-pxcap process-fdmap-rename register-files remove-arm-cpsr-mode-miscreg riscv-dyn-vlen riscv-hext riscv-jvt riscv-pcstate riscv-senvcfg riscv-smrnmi riscv-vconf riscv-vext ruby-block-size-bytes smt-interrupts x86-add-tlb x86-add-xcr0
@@ -29,13 +29,13 @@ prvEvalTick=0
 [system.realview.vio.interrupt]
 
 [system.realview.uart]
-control=768
-fbrd=0
-ibrd=0
-lcrh=0
-ifls=18
-imsc_serial=0
-rawInt_serial=0
+control={{ v.get("system.realview.uart:control", "768") }}
+fbrd={{ v.get("system.realview.uart:fbrd", "0") }}
+ibrd={{ v.get("system.realview.uart:ibrd", "0") }}
+lcrh={{ v.get("system.realview.uart:lcrh", "0") }}
+ifls={{ v.get("system.realview.uart:ifls", "18") }}
+imsc_serial={{ v.get("system.realview.uart:imsc_serial", "0") }}
+rawInt_serial={{ v.get("system.realview.uart:rawInt_serial", "0") }}
 
 [system.realview.uart.power_state]
 currState=0
@@ -46,13 +46,13 @@ prvEvalTick=0
 [system.terminal]
 
 [system.realview.rtc]
-timeVal=1230768000
-lastWrittenTick=0
-loadVal=0
-matchVal=0
-rawInt=false
-maskInt=false
-pendingInt=false
+timeVal={{ v.get("system.realview.rtc:timeVal", "1230768000") }}
+lastWrittenTick={{ v.get("system.realview.rtc:lastWrittenTick", "0") }}
+loadVal={{ v.get("system.realview.rtc:loadVal", "0") }}
+matchVal={{ v.get("system.realview.rtc:matchVal", "0") }}
+rawInt={{ v.get("system.realview.rtc:rawInt", "false") }}
+maskInt={{ v.get("system.realview.rtc:maskInt", "false") }}
+pendingInt={{ v.get("system.realview.rtc:pendingInt", "false") }}
 is_in_event=false
 
 [system.realview.rtc.power_state]

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Convert the CPU, GIC and disk device state of a QEMU snapshot into a gem5
-checkpoint (m5.cpt).
+"""Convert the CPU, GIC, disk, UART and RTC state of a QEMU snapshot into a
+gem5 checkpoint (m5.cpt).
 
 The files of the conversion
 ---------------------------
@@ -28,6 +28,9 @@ Inputs
                        (default: virtio-info.json next to
                        register-info.json). The snapshot must come from
                        qflex run with --gem5 (legacy virtio-pci disk).
+  --uart-rtc           the QEMU PL011/PL031 dump of the same snapshot
+                       (default: uart-rtc-info.json next to
+                       register-info.json)
   --yaml               the device tree of the QEMU machine (dtc -O yaml). It
                        gives the CPU count and the RAM size. Use the same YAML
                        as for the gem5 restore (run_gem5.sh --yaml): gem5
@@ -52,7 +55,8 @@ Steps
      variable of the dictionary; the snapshot is in a state the conversion
      supports (AArch64, no EL2/EL3 state, SME ZA off, consistent SVE length,
      counter frequency of the gem5 machine; a GICv3 like gem5's, see
-     check_gic; a disk like gem5's, see check_virtio). Any problem stops
+     check_gic; a disk like gem5's, see check_virtio; one UART and one
+     RTC that gem5 can restore, see check_uart_rtc). Any problem stops
      the script: a
      wrong checkpoint would make gem5 simulate a different guest without any
      error.
@@ -426,6 +430,52 @@ def check_virtio(virtio, gic_cpus, machine, defaults):
 
 
 # ===========================================================================
+# Checks on the UART and RTC dump
+# ===========================================================================
+
+def uart_rtc_source(dump):
+    """The UART and RTC of uart-rtc-info.json as one flat dict, the source of
+    the "uart-rtc-info.json" entries of conversion_dict.py: "uart.<key>" and
+    "rtc.<key>" (e.g. "uart.cr", "rtc.tick_offset")."""
+    src = {f"uart.{k}": v for k, v in dump["uarts"][0].items()}
+    src.update({f"rtc.{k}": v for k, v in dump["rtcs"][0].items()})
+    return src
+
+
+def check_uart_rtc(dump):
+    """Return (errors, warnings) for the UART (PL011) and RTC (PL031): states
+    gem5's Pl011 and PL031 cannot restore. Each check matches an assumption
+    of the UART/RTC entries of conversion_dict.py."""
+    h = lambda v: int(v, 16)
+    if dump.get("format") != "qemu-uart-rtc-dump":
+        return [f"uart-rtc-info.json: unknown format "
+                f"{dump.get('format')!r}"], []
+    errors, warns = [], []
+    # gem5's machine has one of each (QEMU virt with secure=off too)
+    if len(dump["uarts"]) != 1 or len(dump["rtcs"]) != 1:
+        return [f"{len(dump['uarts'])} UARTs and {len(dump['rtcs'])} RTCs, "
+                "gem5 has one of each (QEMU secure=off)"], []
+    u, r = dump["uarts"][0], dump["rtcs"][0]
+    # UART DMA: not modelled by gem5's Pl011
+    if h(u["dmacr"]):
+        errors.append(f"UART DMA enabled (UARTDMACR={u['dmacr']}): gem5's "
+                      "Pl011 has no DMA")
+    # Received characters not read yet: gem5's Pl011 has no receive FIFO to
+    # restore them into
+    if u["read_count"]:
+        warns.append(f"{u['read_count']} character(s) received by the UART "
+                     "and not read by the guest are lost")
+    # RTC alarm: an armed alarm with its interrupt enabled would need the
+    # gem5 match event scheduled at the right tick (is_in_event stays
+    # false). QEMU always keeps the timer armed (at mr, possibly decades
+    # away), so only the interrupt mask decides.
+    if h(r["im"]) & 1 and r["timer_pending"]:
+        errors.append(f"RTC alarm active (RTCIMSC={r['im']}, RTCMR="
+                      f"{r['mr']}): not converted")
+    return errors, warns
+
+
+# ===========================================================================
 # Conversion of the variables
 # ===========================================================================
 
@@ -527,6 +577,8 @@ def main():
                     "register_info)")
     ap.add_argument("--virtio", help="QEMU virtio-info.json (default: next "
                     "to register_info)")
+    ap.add_argument("--uart-rtc", help="QEMU uart-rtc-info.json (default: "
+                    "next to register_info)")
     ap.add_argument("--yaml", required=True, help="machine device tree (YAML)")
     ap.add_argument("-o", "--output", required=True, help="m5.cpt to write")
     ap.add_argument("--template",
@@ -570,6 +622,17 @@ def main():
              "written by parallel-qemu since qflex-virtio.c; give it with "
              "--virtio)")
     virtio = json.load(open(virtio_path))
+    # The UART/RTC dump: {"uarts": [...], "rtcs": [...]}. Without it the
+    # UART would be at reset (no receive interrupt) and the RTC would read
+    # 2009-01-01: required.
+    uart_rtc_path = args.uart_rtc or os.path.join(
+        os.path.dirname(os.path.abspath(args.register_info)),
+        "uart-rtc-info.json")
+    if not os.path.exists(uart_rtc_path):
+        fail(f"{uart_rtc_path} not found (UART/RTC dump of the snapshot, "
+             "written by parallel-qemu since qflex-uart-rtc.c; give it with "
+             "--uart-rtc)")
+    uart_rtc = json.load(open(uart_rtc_path))
     cdict = load_module(args.dict, "conversion_dict")
     conversion = cdict.CONVERSION
     template_text = open(args.template).read()
@@ -589,14 +652,16 @@ def main():
     if missing:
         fail("conversion_dict.py has variables that are not in the template "
              f"(run make_template.py again): {missing}")
+    uart_rtc_errors, uart_rtc_warns = check_uart_rtc(uart_rtc)
     errors = (check_snapshot(cpus, machine)
               + check_gic(gic, gic_cpus, cpus, defaults)
-              + check_virtio(virtio, gic_cpus, machine, defaults))
+              + check_virtio(virtio, gic_cpus, machine, defaults)
+              + uart_rtc_errors)
     if errors:
         fail("the snapshot is in a state the conversion does not support:\n  "
              + "\n  ".join(errors))
-    for w in warnings_snapshot(cpus, conversion, defaults) + warnings_gic(
-            gic_cpus):
+    for w in (warnings_snapshot(cpus, conversion, defaults)
+              + warnings_gic(gic_cpus) + uart_rtc_warns):
         print(f"WARNING: {w}")
 
     # ---- step 3: values ------------------------------------------------------
@@ -616,7 +681,9 @@ def main():
                                 {"register-info.json": cpus[0],
                                  "gic-info.json": gic_global,
                                  "virtio-info.json":
-                                     virtio_source(virtio["devices"][0])},
+                                     virtio_source(virtio["devices"][0]),
+                                 "uart-rtc-info.json":
+                                     uart_rtc_source(uart_rtc)},
                                 defaults, cdict, machine, stats)
 
     # ---- step 4: render ------------------------------------------------------
@@ -655,8 +722,8 @@ def main():
     converted = stats.get("converted", set())
     kept = stats.get("default", set())
     print(f"converted {len(cpus)} CPUs, RAM {ram_bytes / 2**30:g} GiB, "
-          f"GIC {gic['num_irq']} interrupts, legacy virtio-pci disk "
-          f"-> {args.output}")
+          f"GIC {gic['num_irq']} interrupts, legacy virtio-pci disk, "
+          f"UART, RTC -> {args.output}")
     print(f"  {len(converted)} variables from the snapshot or the machine")
     print(f"  {len(kept)} variables at their default:")
     for var in sorted(kept):

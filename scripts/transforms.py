@@ -737,6 +737,34 @@ def pci_config_header(src, ctx):
 
 
 # ===========================================================================
+# UART and RTC (uart-rtc-info.json)
+# ===========================================================================
+
+def bit0_bool(src, ctx):
+    """Bit 0 of a QEMU register as gem5's true/false (the PL031 has a single
+    interrupt, the alarm, in bit 0 of RIS and IMSC)."""
+    return _bool(bit(hexval(src), 0))
+
+
+def rtc_pending(src, ctx):
+    """pendingInt = RTCMIS bit 0 = raw status & mask."""
+    return _bool(bit(hexval(src["rtc.is"]) & hexval(src["rtc.im"]), 0))
+
+
+def rtc_time(src, ctx):
+    """timeVal: the time (seconds) the guest read at snapshot time.
+
+    QEMU computes it on each read as tick_offset + rtc_clock / 1e9
+    (pl031_get_count, in 32 bits); the dump gives both terms at snapshot
+    time. gem5 counts from timeVal at lastWrittenTick (the restore tick).
+    The fraction of the current second is lost: the PL031 counts whole
+    seconds."""
+    seconds = hexval(src["rtc.tick_offset"]) + \
+        src["rtc.rtc_clock_ns"] // 1_000_000_000
+    return str(seconds & 0xFFFFFFFF)
+
+
+# ===========================================================================
 # Every transform, by the name used in conversion_dict.py
 # ===========================================================================
 TRANSFORMS = {f.__name__: f for f in [
@@ -753,4 +781,6 @@ TRANSFORMS = {f.__name__: f for f in [
     hppi_intid, hppi_prio, hppi_group, irq_lines, irq_status,
     # disk
     pci_config_header,
+    # UART and RTC
+    bit0_bool, rtc_pending, rtc_time,
 ]}

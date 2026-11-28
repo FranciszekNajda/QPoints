@@ -66,6 +66,11 @@ Fields of an entry
                                      "pci.<key>", "virtio.<key>" and
                                      "queue<N>.<key>" (see convert.py
                                      virtio_source)
+               "uart-rtc-info.json"  the QEMU PL011/PL031 dump of the
+                                     snapshot: the keys of its single UART
+                                     and RTC, as "uart.<key>" and
+                                     "rtc.<key>" (see convert.py
+                                     uart_rtc_source)
                "machine.yaml"        the device tree of the QEMU machine
                                      (convert.py --yaml): "num_cpus" (number
                                      of cpu@N nodes) or "ram_bytes" (size of
@@ -77,8 +82,9 @@ Fields of an entry
                                      not change the template.
   path       the name of the value in that file: a register name, a list of
              register names given to the transform together ("z{i}" means
-             z0, z1, ...), a key (or list of keys) of gic-info.json or
-             virtio-info.json, or a key of "machine.yaml" / MACHINE
+             z0, z1, ...), a key (or list of keys) of gic-info.json,
+             virtio-info.json or uart-rtc-info.json, or a key of
+             "machine.yaml" / MACHINE
   transform  the function of transforms.py that turns the value into the
              text written in m5.cpt
   default    only when the source has no value. Not given: gem5's reset
@@ -94,7 +100,7 @@ CONVERSION = {}
 
 # Possible values of the "file" field
 FILES = {"register-info.json", "gic-info.json", "virtio-info.json",
-         "machine.yaml", "conversion_dict.py", None}
+         "uart-rtc-info.json", "machine.yaml", "conversion_dict.py", None}
 
 
 def entry(var, file, path, transform, default=None, note=None):
@@ -733,6 +739,59 @@ entry(var=f"{P}.vio._queues.0:_address", file="virtio-info.json",
 entry(var=f"{P}.vio._queues.0:_last_avail", file="virtio-info.json",
       path="queue0.last_avail_idx", transform="to_str",
       note="next avail entry the device processes; private to the device")
+
+# ===========================================================================
+# UART (PL011) and RTC (PL031): uart-rtc-info.json
+# ===========================================================================
+# Both are ARM PrimeCell devices: QEMU and gem5 model the same registers with
+# the same bits, so the UART registers are copied. The RTC needs one
+# computation, because the two simulators keep the time differently:
+#   QEMU: DR = tick_offset + rtc_clock_ns / 1e9   (pl031_get_count)
+#   gem5: DR = timeVal + (curTick - lastWrittenTick) / 1 s
+# so timeVal is the time the guest read at snapshot time, valid at the
+# restore tick. The sub-second phase is lost (the PL031 counts seconds).
+# convert.py checks (check_uart_rtc): one UART and one RTC, no UART DMA,
+# no active RTC alarm; it warns if received characters were not read yet.
+#
+# Not converted: the UART receive FIFO (gem5 has none to restore), the
+# UART's flags/rsr/ilpr (recomputed or unused); the RTC's CR, which neither
+# QEMU nor gem5 uses (both always count; Linux leaves it at 0), and its
+# alarm event (is_in_event stays false: no active alarm, checked).
+U = "system.realview.uart"
+entry(var=f"{U}:control", file="uart-rtc-info.json", path="uart.cr",
+      transform="hex_to_int", note="UARTCR: UART, TX and RX enable")
+entry(var=f"{U}:ibrd", file="uart-rtc-info.json", path="uart.ibrd",
+      transform="hex_to_int", note="integer baud-rate divisor")
+entry(var=f"{U}:fbrd", file="uart-rtc-info.json", path="uart.fbrd",
+      transform="hex_to_int", note="fractional baud-rate divisor")
+entry(var=f"{U}:lcrh", file="uart-rtc-info.json", path="uart.lcr",
+      transform="hex_to_int", note="UARTLCR_H: character format, FIFO enable")
+entry(var=f"{U}:ifls", file="uart-rtc-info.json", path="uart.ifl",
+      transform="hex_to_int", note="UARTIFLS: FIFO interrupt levels")
+entry(var=f"{U}:imsc_serial", file="uart-rtc-info.json",
+      path="uart.int_enabled", transform="hex_to_int",
+      note="UARTIMSC: enabled interrupts (without it, no RX interrupt)")
+entry(var=f"{U}:rawInt_serial", file="uart-rtc-info.json",
+      path="uart.int_level", transform="hex_to_int",
+      note="UARTRIS: raised interrupts, before masking")
+R = "system.realview.rtc"
+entry(var=f"{R}:timeVal", file="uart-rtc-info.json",
+      path=["rtc.tick_offset", "rtc.rtc_clock_ns"], transform="rtc_time",
+      note="time read by the guest at snapshot time, in seconds")
+entry(var=f"{R}:lastWrittenTick", file="conversion_dict.py",
+      path="restore_tick", transform="to_str",
+      note="the tick at which timeVal holds: the restore tick")
+entry(var=f"{R}:loadVal", file="uart-rtc-info.json", path="rtc.lr",
+      transform="hex_to_int", note="RTCLR: last time loaded by the guest")
+entry(var=f"{R}:matchVal", file="uart-rtc-info.json", path="rtc.mr",
+      transform="hex_to_int", note="RTCMR: alarm time")
+entry(var=f"{R}:rawInt", file="uart-rtc-info.json", path="rtc.is",
+      transform="bit0_bool", note="RTCRIS: alarm interrupt raised")
+entry(var=f"{R}:maskInt", file="uart-rtc-info.json", path="rtc.im",
+      transform="bit0_bool", note="RTCIMSC: alarm interrupt enabled")
+entry(var=f"{R}:pendingInt", file="uart-rtc-info.json",
+      path=["rtc.is", "rtc.im"], transform="rtc_pending",
+      note="RTCMIS: raised and enabled")
 
 # ===========================================================================
 # Machine (values that exist once)
