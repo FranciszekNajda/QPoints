@@ -32,7 +32,8 @@ Inputs
                        (default: uart-rtc-info.json next to
                        register-info.json)
   --yaml               the device tree of the QEMU machine (dtc -O yaml). It
-                       gives the CPU count and the RAM size. Use the same YAML
+                       gives the CPU count, the MPIDR affinity of each CPU
+                       and the RAM size. Use the same YAML
                        as for the gem5 restore (run_gem5.sh --yaml): gem5
                        builds the machine from it, so the checkpoint and the
                        machine then agree.
@@ -126,16 +127,31 @@ def load_module(path, name):
 # ===========================================================================
 
 def read_machine_yaml(path):
-    """CPU count and RAM size from the YAML of `dtc -O yaml`.
+    """CPU affinities and RAM size from the YAML of `dtc -O yaml`.
 
     Read with regular expressions, so no YAML library is needed:
-      - every "cpu@<N>:" node is a CPU;
+      - every "cpu@<N>:" node is a CPU; its "reg" is its MPIDR affinity
+        (one or two cells, Aff0 in bits 7:0, Aff1 in 15:8...). Sorted, they
+        are in CPU index order: QEMU gives CPU i Aff1 = i / 16, Aff0 = i % 16
+        (yaml_to_memmap.py, which gem5 uses, reads them the same way);
       - the "memory@<addr>:" node has "reg: [[addr_hi, addr_lo, size_hi,
         size_lo]]": QEMU virt uses 2 cells (2 x 32 bits) for addresses and
         sizes, so size = size_hi << 32 | size_lo (e.g. [0x0, 0x40000000,
         0x2, 0x0] is 8 GiB at 0x40000000)."""
     text = open(path).read()
-    num_cpus = len(re.findall(r"^\s+cpu@[0-9a-f]+:\s*$", text, re.M))
+    # each cpu@N node: its indented block, then the reg cells in it
+    affinities = []
+    for m in re.finditer(r"^(\s+)cpu@[0-9a-f]+:\s*\n((?:\1\s+.*\n)*)", text,
+                         re.M):
+        reg = re.search(r"^\s+reg:\s*\[\[([^\]]*)\]\]", m.group(2), re.M)
+        if not reg:
+            fail(f"{path}: cpu node without reg")
+        value = 0
+        for cell in reg.group(1).replace(" ", "").split(","):
+            value = (value << 32) | int(cell, 16)
+        affinities.append(value)
+    affinities.sort()
+    num_cpus = len(affinities)
     m = re.search(r"^\s+memory@[0-9a-f]+:\s*\n((?:\s+.*\n)*?)\s+reg:\s*"
                   r"\[\[([^\]]*)\]\]", text, re.M)
     if not num_cpus or not m:
@@ -144,7 +160,7 @@ def read_machine_yaml(path):
     if len(cells) != 4:
         fail(f"{path}: memory reg should have 4 cells, found {cells}")
     ram_bytes = (cells[2] << 32) | cells[3]
-    return num_cpus, ram_bytes
+    return affinities, ram_bytes
 
 
 # ===========================================================================
@@ -185,18 +201,20 @@ def check_snapshot(cpus, machine):
         for n in ("TCR2_EL1", "PIR_EL1", "PIRE0_EL1"):
             if h(r, n):
                 errors.append(f"cpu{i}: {n}={r[n]} (feature not converted)")
-        # CPU affinity: gem5 does not restore MPIDR, it computes it from the
-        # CPU index (single cluster: Aff0 = index, bit 31 = 1). QEMU virt
-        # with GICv3 gives the same up to 16 CPUs (clusters of 16). Linux
-        # read MPIDR at boot and uses it to address CPUs: IPIs (the target
-        # is computed at each send, so no GIC check can see it) and SPI
-        # routing. With another affinity in gem5 they would be lost and the
-        # guest would hang. Fix if needed: build the gem5 CPUs in clusters
-        # of 16 (the cluster number becomes Aff1).
+        # CPU affinity: gem5 does not restore MPIDR, it computes it
+        # (getMPIDR: bit 31 = 1 | affinity). qflex_system.py gives gem5 the
+        # affinities of the device tree (ArmSystem.cpu_affinities), the ones
+        # QEMU gave its CPUs (clusters of 16). Linux read MPIDR at boot and
+        # uses it to address CPUs: IPIs (the target is computed at each
+        # send, so no GIC check can see it) and SPI routing. With another
+        # affinity in gem5 they would be lost and the guest would hang: the
+        # snapshot's MPIDR must be the one gem5 will give this CPU.
         mpidr = h(r, "MPIDR_EL1")
-        if "MPIDR_EL1" in r and mpidr != (0x80000000 | i):
+        expected = 0x80000000 | machine["affinities"][i]
+        if "MPIDR_EL1" in r and mpidr != expected:
             errors.append(f"cpu{i}: MPIDR_EL1={mpidr:#x} but gem5 gives this "
-                          f"CPU {0x80000000 | i:#x} (more than 16 CPUs?)")
+                          f"CPU {expected:#x} (affinity of cpu node {i} of "
+                          "the YAML: wrong YAML for this snapshot?)")
         # Counter frequency: the gem5 machine counts at counter_freq (set in
         # qflex_system.py); if QEMU counted at another one, the guest's
         # time and timer deadlines would be wrong.
@@ -222,14 +240,15 @@ def warnings_snapshot(cpus, conversion, defaults):
 # Checks on the GIC dump
 # ===========================================================================
 
-def gem5_affinity(index):
-    """Affinity gem5 gives to CPU index (Aff3.Aff2.Aff1.Aff0 as one 32-bit
-    value, as in GICD_IROUTER without IRM): a single cluster, Aff0 = index.
-    QEMU virt (GICv3) gives the same up to 16 CPUs (clusters of 16)."""
-    return index
+def gem5_affinity(machine, index):
+    """Affinity gem5 gives to CPU index, as Aff2.Aff1.Aff0 (bits 23:0, as in
+    GICD_IROUTER without IRM): the affinity of cpu node <index> of the
+    device tree, given to gem5 by qflex_system.py (ArmSystem.cpu_affinities;
+    only Aff0-Aff2 are supported there)."""
+    return machine["affinities"][index] & 0xFFFFFF
 
 
-def check_gic(gic, gic_cpus, cpus, defaults):
+def check_gic(gic, gic_cpus, cpus, defaults, machine):
     """Return the list of errors: GIC states the conversion does not
     support. Each check matches an assumption of the GICv3 entries of
     conversion_dict.py (see also the GIC tables of the documentation)."""
@@ -283,7 +302,7 @@ def check_gic(gic, gic_cpus, cpus, defaults):
     # Every enabled SPI must be routed to a CPU that exists in gem5;
     # otherwise gem5 keeps it pending for ever (Gicv3Distributor::route).
     enabled = [h(w) for w in d["enabled"]]
-    targets = {gem5_affinity(i) for i in range(len(cpus))}
+    targets = {gem5_affinity(machine, i) for i in range(len(cpus))}
     for irq in range(32, gic["num_irq"]):
         if not (enabled[irq // 32] >> (irq % 32)) & 1:
             continue
@@ -638,9 +657,11 @@ def main():
     template_text = open(args.template).read()
     # gem5's reset value of every variable, as written in the template
     defaults = dict(TEMPLATE_VARIABLE.findall(template_text))
-    num_cpus, ram_bytes = read_machine_yaml(args.yaml)
+    affinities, ram_bytes = read_machine_yaml(args.yaml)
+    num_cpus = len(affinities)
     # machine values, used by the "machine.yaml" entries and some transforms
-    machine = {"num_cpus": num_cpus, "ram_bytes": ram_bytes, **cdict.MACHINE}
+    machine = {"num_cpus": num_cpus, "ram_bytes": ram_bytes,
+               "affinities": affinities, **cdict.MACHINE}
 
     # ---- step 2: checks ------------------------------------------------------
     if num_cpus != len(cpus):
@@ -654,7 +675,7 @@ def main():
              f"(run make_template.py again): {missing}")
     uart_rtc_errors, uart_rtc_warns = check_uart_rtc(uart_rtc)
     errors = (check_snapshot(cpus, machine)
-              + check_gic(gic, gic_cpus, cpus, defaults)
+              + check_gic(gic, gic_cpus, cpus, defaults, machine)
               + check_virtio(virtio, gic_cpus, machine, defaults)
               + uart_rtc_errors)
     if errors:

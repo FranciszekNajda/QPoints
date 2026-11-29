@@ -1,5 +1,5 @@
 {#- m5.cpt template of the QFlex gem5 machine, made by make_template.py
-    on Sat Nov 28 16:46:49 2026. Do not edit: edit the references,
+    on Sun Nov 29 15:34:57 2026. Do not edit: edit the references,
     conversion_dict.py or make_template.py and run it again.
     References: ref_1cpu_8gb.m5.cpt, ref_2cpu_8gb.m5.cpt, ref_4cpu_16gb.m5.cpt, ref_4cpu_4gb.m5.cpt, ref_4cpu_8gb.m5.cpt
     gem5 version tags: arm-ccregs arm-contextidr-el2 arm-gem5-gic-ext arm-gicv2-banked-regs arm-hdlcd-upgrade arm-miscreg-teehbr arm-sme2 arm-sve arm-sysreg-mapping-ns armv8 cpu-pid dvfs-perflevel etherswitch globals-to-root ide-dma-abort isa-is-simobject memory-per-range mempool-sections mempool-to-seworkload multiple-event-queues pci-config-pxcap process-fdmap-rename register-files remove-arm-cpsr-mode-miscreg riscv-dyn-vlen riscv-hext riscv-jvt riscv-pcstate riscv-senvcfg riscv-smrnmi riscv-vconf riscv-vext ruby-block-size-bytes smt-interrupts x86-add-tlb x86-add-xcr0
@@ -8,7 +8,7 @@
     convert.py gives no value. Context: cpus = [{index, v: {variable:
     value}}] (per-CPU variables), v = {variable: value} (others),
     header = comment line. #}
-{%- macro cpu_tag(cpu) -%}{{ '' if cpus|length == 1 else cpu.index }}{%- endmacro %}
+{%- macro cpu_tag(cpu) -%}{{ '' if cpus|length == 1 else '%0*d'|format((cpus|length - 1)|string|length, cpu.index) }}{%- endmacro %}
 ## {{ header }}
 
 [system.vncserver]

@@ -102,7 +102,13 @@ PER_CPU_SECTIONS = [
 # How each kind of per-CPU section is named in the template. "%s" is replaced
 # by the rest of the name (group 2 above). Inside the loop, "cpu" is the
 # current CPU; cpu_tag(cpu) is a Jinja macro defined at the top of the
-# template that gives "" for a single CPU and the CPU index otherwise.
+# template that gives "" for a single CPU and the CPU index otherwise,
+# zero-padded like gem5 names the elements of a vector of SimObjects: every
+# index has as many digits as the last one (cpus00..cpus31 for 32 CPUs).
+# Without the padding, gem5 would not find the sections of CPUs 0-9 of a
+# machine with more than 10 CPUs and would leave them at reset, silently.
+# The GIC and timer sections (redistributors.N, cpuInterface.N,
+# pe_implementationN) are named by their own code, without padding.
 TEMPLATE_SECTION_NAME = {
     "cpu": "system.cpu_cluster.cpus{{ cpu_tag(cpu) }}%s",
     "redist": "system.realview.gic.redistributors.{{ cpu.index }}%s",
@@ -258,7 +264,9 @@ def section_name(kind, index, suffix, num_cpus):
     """Inverse of per_cpu_kind: the real section name of a per-CPU section in
     a checkpoint with num_cpus CPUs."""
     if kind == "cpu":
-        tag = "" if num_cpus == 1 else str(index)
+        # zero-padded like gem5 (see TEMPLATE_SECTION_NAME)
+        width = len(str(num_cpus - 1))
+        tag = "" if num_cpus == 1 else f"{index:0{width}d}"
         return f"system.cpu_cluster.cpus{tag}{suffix}"
     if kind == "redist":
         return f"system.realview.gic.redistributors.{index}{suffix}"
@@ -493,7 +501,8 @@ def write_template(base, refs, items, variables):
     w("    convert.py gives no value. Context: cpus = [{index, v: {variable:")
     w("    value}}] (per-CPU variables), v = {variable: value} (others),")
     w("    header = comment line. #}")
-    w("{%- macro cpu_tag(cpu) -%}{{ '' if cpus|length == 1 else cpu.index }}"
+    w("{%- macro cpu_tag(cpu) -%}{{ '' if cpus|length == 1 else "
+      "'%0*d'|format((cpus|length - 1)|string|length, cpu.index) }}"
       "{%- endmacro %}")
     w(HEADER_PREFIX + "{{ header }}")
 
@@ -735,4 +744,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-    
