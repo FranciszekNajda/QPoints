@@ -641,6 +641,12 @@ def gicr_sleep(src, ctx):
     return _bool(bit(hexval(src), 1))
 
 
+def gicr_enable_lpis(src, ctx):
+    """GICR_CTLR.EnableLPIs (bit 0). Always 0 with the --gem5 profile (no
+    ITS, convert.py checks it)."""
+    return _bool(bit(hexval(src), 0))
+
+
 def gicr_dpg0(src, ctx):
     """GICR_CTLR.DPG0 (bit 24). Always 0 in QEMU (GICR_TYPER.DPGS = 0)."""
     return _bool(bit(hexval(src), 24))
@@ -777,7 +783,7 @@ TRANSFORMS = {f.__name__: f for f in [
     spi_bitmap_int, spi_bitmap_bool, spi_pending, spi_pending_latch, spi_bytes,
     spi_nsacr, spi_irouter,
     ppi_bitmap_int, ppi_bitmap_bool, ppi_pending, ppi_pending_latch, ppi_bytes,
-    ppi_nsacr, gicr_sleep, gicr_dpg0, gicr_dpg1ns, gicr_dpg1s,
+    ppi_nsacr, gicr_sleep, gicr_enable_lpis, gicr_dpg0, gicr_dpg1ns, gicr_dpg1s,
     hppi_intid, hppi_prio, hppi_group, irq_lines, irq_status,
     # disk
     pci_config_header,

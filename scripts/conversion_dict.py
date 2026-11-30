@@ -603,12 +603,12 @@ entry(var="timer.phys_el1_timer:_counterLimit", file="register-info.json",
 # The GIC CPU interface registers (ICC_*) are system registers: they are in
 # the system register list above.
 #
-# Not converted (gem5 reset values): the ITS and LPIs (GICR_CTLR.EnableLPIs,
-# GICR_PROPBASER/PENDBASER, the ITS section). QEMU keeps an ITS (the guest
-# kernel panics at boot without it) and Linux enables LPIs, but no device
-# sends MSIs: the disk is legacy virtio-pci with INTx (no MSI-X vector,
-# checked) and there is no NIC. convert.py warns when LPIs are enabled and
-# stops if an LPI is pending.
+# No ITS and no LPIs: gem5's platform has no ITS, and the --gem5 profile
+# boots QEMU without one (its=off,acpi=off), so Linux never enables LPIs
+# ("ITS: No ITS available, not enabling LPIs"). GICR_CTLR.EnableLPIs is
+# converted (false); GICR_PROPBASER/PENDBASER are not (0, and gem5 does not
+# read them while LPIs are disabled). convert.py stops if LPIs are enabled
+# or an LPI is pending.
 
 # ---- Distributor: SPIs, [system.realview.gic.distributor] -----------------
 # Entries 32..num_irq-1 come from QEMU, the others keep gem5's reset value.
@@ -680,8 +680,9 @@ entry(var="redist:DPG1NS", file="gic-info.json", path="gicr_ctlr",
       transform="gicr_dpg1ns")
 entry(var="redist:DPG0", file="gic-info.json", path="gicr_ctlr",
       transform="gicr_dpg0")
-entry(var="redist:EnableLPIs", file=None, path=None, transform=None,
-      note="LPIs not converted (no ITS state); convert.py warns if enabled")
+entry(var="redist:EnableLPIs", file="gic-info.json", path="gicr_ctlr",
+      transform="gicr_enable_lpis",
+      note="false: no ITS, Linux does not enable LPIs (checked)")
 
 # ---- CPU interface of each CPU: cached highest-priority pending interrupt --
 # gem5 does not recompute it on restore: without it, an interrupt pending

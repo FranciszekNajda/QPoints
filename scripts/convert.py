@@ -314,19 +314,16 @@ def check_gic(gic, gic_cpus, cpus, defaults, machine):
         if aff not in targets:
             errors.append(f"SPI {irq} routed to affinity {aff:#x}, which no "
                           "gem5 CPU has")
-    return errors
-
-
-def warnings_gic(gic_cpus):
-    """GIC state that is not converted but does not stop the conversion."""
-    warns = []
-    lpi = [c["cpu_id"] for c in gic_cpus if int(c["gicr_ctlr"], 16) & 1]
+    # LPIs: gem5's platform has no ITS, and the --gem5 profile boots QEMU
+    # without one (its=off), so Linux never enables LPIs. Enabled LPIs mean
+    # a snapshot taken with an older profile (its=on).
+    lpi = [c["cpu_id"] for c in gic_cpus if h(c["gicr_ctlr"]) & 1]
     if lpi:
-        warns.append(f"LPIs enabled on CPUs {lpi} (GICR_CTLR.EnableLPIs): the "
-                     "ITS and LPI state are not converted. Fine as long as no "
-                     "device sends MSIs (checked: no MSI-X vector on the "
-                     "disk, no pending LPI)")
-    return warns
+        errors.append(f"LPIs enabled on CPUs {lpi} (GICR_CTLR.EnableLPIs), "
+                      "but gem5's platform has no ITS: snapshot taken with "
+                      "an older --gem5 profile (its=on)? Boot again with "
+                      "--gem5")
+    return errors
 
 
 # ===========================================================================
@@ -681,8 +678,7 @@ def main():
     if errors:
         fail("the snapshot is in a state the conversion does not support:\n  "
              + "\n  ".join(errors))
-    for w in (warnings_snapshot(cpus, conversion, defaults)
-              + warnings_gic(gic_cpus) + uart_rtc_warns):
+    for w in warnings_snapshot(cpus, conversion, defaults) + uart_rtc_warns:
         print(f"WARNING: {w}")
 
     # ---- step 3: values ------------------------------------------------------
