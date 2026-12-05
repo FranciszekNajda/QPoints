@@ -151,4 +151,4 @@ RUN_DISK="${OUTDIR}/disk.img"
 cp --sparse=always "$DISK_REF" "$RUN_DISK" || exit 1
 DISK_ARG="--disk-image=${RUN_DISK}"
 
-$GEM5_HOME/build/ARM/gem5.opt --debug-flags=${DEBUG_FLAGS} --outdir=${OUTDIR} --debug-file=debug.insts  $GEM5_CFG --yaml "${YAML}" -I $INST ${DISK_ARG} --cpu ${CPU} --restore "${CKPT_DIR}" --num-cores ${CORES} --mem-size 8192MiB --mem-channels=1 ${BRANCH_TRACE}
+$GEM5_HOME/build/ARM/gem5.opt --debug-flags=${DEBUG_FLAGS} --outdir=${OUTDIR} --debug-file=debug.insts  $GEM5_CFG --yaml "${YAML}" -I $INST ${DISK_ARG} --cpu ${CPU} --restore "${CKPT_DIR}" --num-cores ${CORES} --mem-channels=1 ${BRANCH_TRACE}
