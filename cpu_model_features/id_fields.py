@@ -57,10 +57,18 @@ Where the table comes from
 --------------------------
 It is exactly the ID_AA64* FIELD() list of QEMU 8.1.5 target/arm/cpu.h,
 for the 10 registers QEMU stores in cpu->isar (same names, bits and
-widths). Registers QEMU 8.1 does not store (ID_AA64ISAR2, ID_AA64MMFR3)
-always read as 0 in QEMU, so there is nothing to lower; fields QEMU does not
-define are 0 in every QEMU model. When QEMU is updated, compare this table
-with `grep "^FIELD(ID_AA64" target/arm/cpu.h` again.
+widths). Fields QEMU does not define are 0 in every QEMU model. When QEMU is
+updated, compare this table with `grep "^FIELD(ID_AA64" target/arm/cpu.h`
+again.
+
+ID_AA64ISAR2_EL1 and ID_AA64MMFR3_EL1 are listed with no field: QEMU 8.1
+does not store them, it defines them as constant 0 registers
+(ID_AA64ISAR2_EL1_RESERVED, ID_AA64MMFR3_EL1_RESERVED in
+target/arm/helper.c), so there is nothing to lower. They are listed so that
+convert.py copies them from the dump (where QEMU exports them under the
+_RESERVED name, see QEMU_ALIASES): gem5 does set fields there (WFXT, TCRX,
+SCTLRX, S1PIE), and its values would otherwise show the guest features it
+did not see at boot.
 
 Only AArch64 registers. The AArch32 ID registers (ID_ISAR0..6, ID_MMFR*,
 ID_PFR*) only matter for 32-bit user programs; TODO if we ever run any.
@@ -192,6 +200,12 @@ FIELDS = {
         ("EVT", 56, 4, LEVEL, "enhanced virtualization traps"),
         ("E0PD", 60, 4, INFO, "E0PD (kept: without it, KASLR forces KPTI, which QFlex's WormCache does not support)"),
     ],
+    # Instruction set attributes 2: not stored by QEMU 8.1 (constant 0), see
+    # the module docstring. gem5: WFXT.
+    "ID_AA64ISAR2_EL1": [],
+    # Memory model 3: not stored by QEMU 8.1 (constant 0), see the module
+    # docstring. gem5: TCRX, SCTLRX, S1PIE.
+    "ID_AA64MMFR3_EL1": [],
     # SVE features (only meaningful if ID_AA64PFR0.SVE != 0).
     "ID_AA64ZFR0_EL1": [
         ("SVEVER", 0, 4, LEVEL, "SVE (0), SVE2 (1)"),
@@ -234,9 +248,13 @@ FIELDS = {
 }
 
 # Register names QEMU uses in register-info.json, when they differ from the
-# Arm name above: {Arm name: [names to try in order]}. Empty with QEMU 8.1.5
-# and qflex-sysregs.c, which export every register under its Arm name.
-QEMU_ALIASES = {}
+# Arm name above: {Arm name: [names to try in order]}. QEMU 8.1.5 and
+# qflex-sysregs.c export every register under its Arm name, except the
+# constant 0 registers of ID space QEMU does not implement (helper.c).
+QEMU_ALIASES = {
+    "ID_AA64ISAR2_EL1": ["ID_AA64ISAR2_EL1", "ID_AA64ISAR2_EL1_RESERVED"],
+    "ID_AA64MMFR3_EL1": ["ID_AA64MMFR3_EL1", "ID_AA64MMFR3_EL1_RESERVED"],
+}
 
 
 # ---------------------------------------------------------------------------

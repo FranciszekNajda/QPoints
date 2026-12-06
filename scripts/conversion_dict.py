@@ -500,19 +500,31 @@ entry(var="misc:zcr_el1", file="register-info.json", path="ZCR_EL1",
 #     E0PD... QEMU's values describe QEMU's machine (e.g. PARange 52 bits, a
 #     PMU), not the gem5 one.
 #
-# 1. The 10 AArch64 feature registers of id_fields.py are merged field by
+# 1. The AArch64 feature registers of id_fields.py are merged field by
 #    field (transform id_merge): feature fields from QEMU (what the guest saw
 #    at boot; convert.py stops if one is above gem5's, i.e. the snapshot was
 #    not taken with id-overrides), info fields from gem5 (the simulated
-#    machine).
+#    machine). Every register of id_fields.FIELDS must have an entry here
+#    (checked at the end of this file): a register left out keeps gem5's
+#    value, and gem5 (qflex_features.py) would then keep the features of
+#    that value although the guest never saw them.
+#    ID_AA64ISAR2_EL1 and ID_AA64MMFR3_EL1 are not stored by QEMU 8.1: the
+#    dump has them as the constant 0 registers ID_AA64ISAR2_EL1_RESERVED and
+#    ID_AA64MMFR3_EL1_RESERVED (QEMU target/arm/helper.c), which is what the
+#    guest read. They have no field in id_fields.py, so id_merge copies
+#    QEMU's value and stops if it is not 0.
 #    gem5 does not restore ID_AA64PFR0_EL1 and ID_AA64PFR1_EL1: it always
-#    uses its own value (.unserialize(0) in misc.cc). PFR0 merged is equal to
-#    gem5's; for PFR1 gem5 shows SME = 2 and MPAM_frac = 1 where the guest
-#    saw SME = 1 (harmless: the guest kernel does not use SME).
+#    recomputes them from its release (.unserialize(0) in misc.cc). On
+#    restore, qflex_features.py reduces the release to the features of these
+#    converted registers, so the recomputed PFR0 and PFR1 equal the merged
+#    ones (e.g. PFR1.SME = 1, MPAM_frac = 0, as the guest saw).
 entry(var="misc:id_aa64isar0_el1", file="register-info.json",
       path="ID_AA64ISAR0_EL1", transform="id_merge")
 entry(var="misc:id_aa64isar1_el1", file="register-info.json",
       path="ID_AA64ISAR1_EL1", transform="id_merge")
+entry(var="misc:id_aa64isar2_el1", file="register-info.json",
+      path="ID_AA64ISAR2_EL1_RESERVED", transform="id_merge",
+      note="0 in QEMU 8.1 (not implemented); gem5's reset has WFXT = 1")
 entry(var="misc:id_aa64pfr0_el1", file="register-info.json",
       path="ID_AA64PFR0_EL1", transform="id_merge")
 entry(var="misc:id_aa64pfr1_el1", file="register-info.json",
@@ -523,6 +535,10 @@ entry(var="misc:id_aa64mmfr1_el1", file="register-info.json",
       path="ID_AA64MMFR1_EL1", transform="id_merge")
 entry(var="misc:id_aa64mmfr2_el1", file="register-info.json",
       path="ID_AA64MMFR2_EL1", transform="id_merge")
+entry(var="misc:id_aa64mmfr3_el1", file="register-info.json",
+      path="ID_AA64MMFR3_EL1_RESERVED", transform="id_merge",
+      note="0 in QEMU 8.1 (not implemented); gem5's reset has TCRX, SCTLRX "
+      "and S1PIE = 1")
 entry(var="misc:id_aa64zfr0_el1", file="register-info.json",
       path="ID_AA64ZFR0_EL1", transform="id_merge")
 entry(var="misc:id_aa64smfr0_el1", file="register-info.json",
@@ -815,3 +831,23 @@ entry(var="system.realview.sys_counter:_updateTick",
       file="conversion_dict.py", path="restore_tick",
       transform="counter_update_tick",
       note="the tick at which _value is valid: the restore tick")
+
+# ===========================================================================
+# Check: every ID register of id_fields.py is converted
+# ===========================================================================
+# id_fields.py lists the AArch64 ID registers whose fields are compared with
+# gem5. One without an entry here would keep gem5's value in m5.cpt, i.e.
+# features the guest did not see (this happened with ID_AA64ISAR2_EL1:
+# WFXT = 1 in the converted checkpoint, 0 in QEMU).
+def _check_id_registers():
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    "..", "cpu_model_features"))
+    import id_fields
+    missing = [reg for reg in id_fields.FIELDS
+               if f"misc:{reg.lower()}" not in CONVERSION]
+    assert not missing, f"ID registers without an entry: {', '.join(missing)}"
+
+
+_check_id_registers()

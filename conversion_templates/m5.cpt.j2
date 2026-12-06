@@ -1,5 +1,5 @@
 {#- m5.cpt template of the QFlex gem5 machine, made by make_template.py
-    on Sun Nov 29 15:34:57 2026. Do not edit: edit the references,
+    on Sat Dec  5 17:40:05 2026. Do not edit: edit the references,
     conversion_dict.py or make_template.py and run it again.
     References: ref_1cpu_8gb.m5.cpt, ref_2cpu_8gb.m5.cpt, ref_4cpu_16gb.m5.cpt, ref_4cpu_4gb.m5.cpt, ref_4cpu_8gb.m5.cpt
     gem5 version tags: arm-ccregs arm-contextidr-el2 arm-gem5-gic-ext arm-gicv2-banked-regs arm-hdlcd-upgrade arm-miscreg-teehbr arm-sme2 arm-sve arm-sysreg-mapping-ns armv8 cpu-pid dvfs-perflevel etherswitch globals-to-root ide-dma-abort isa-is-simobject memory-per-range mempool-sections mempool-to-seworkload multiple-event-queues pci-config-pxcap process-fdmap-rename register-files remove-arm-cpsr-mode-miscreg riscv-dyn-vlen riscv-hext riscv-jvt riscv-pcstate riscv-senvcfg riscv-smrnmi riscv-vconf riscv-vext ruby-block-size-bytes smt-interrupts x86-add-tlb x86-add-xcr0
@@ -1056,7 +1056,7 @@ id_aa64afr0_el1=0
 id_aa64afr1_el1=0
 id_aa64isar0_el1={{ cpu.v.get("misc:id_aa64isar0_el1", "1306342959387578656") }}
 id_aa64isar1_el1={{ cpu.v.get("misc:id_aa64isar1_el1", "76596382351298576") }}
-id_aa64isar2_el1=1
+id_aa64isar2_el1={{ cpu.v.get("misc:id_aa64isar2_el1", "1") }}
 id_aa64mmfr0_el1={{ cpu.v.get("misc:id_aa64mmfr0_el1", "15728677") }}
 id_aa64mmfr1_el1={{ cpu.v.get("misc:id_aa64mmfr1_el1", "18691698725152") }}
 ccsidr_el1=0
@@ -1436,7 +1436,7 @@ cbar_el1=0
 contextidr_el2=0
 ttbr1_el2=0
 id_aa64mmfr2_el1={{ cpu.v.get("misc:id_aa64mmfr2_el1", "144115257063833616") }}
-id_aa64mmfr3_el1=273
+id_aa64mmfr3_el1={{ cpu.v.get("misc:id_aa64mmfr3_el1", "273") }}
 apdakeyhi_el1=0
 apdakeylo_el1=0
 apdbkeyhi_el1=0
