@@ -1,5 +1,5 @@
 {#- m5.cpt template of the QFlex gem5 machine, made by make_template.py
-    on Wed Dec  9 12:16:09 2026. Do not edit: edit the references,
+    on Sun Dec 13 08:37:24 2026. Do not edit: edit the references,
     conversion_dict.py or make_template.py and run it again.
     References: ref_1cpu_8gb.m5.cpt, ref_2cpu_8gb.m5.cpt, ref_4cpu_16gb.m5.cpt, ref_4cpu_4gb.m5.cpt, ref_4cpu_8gb.m5.cpt
     gem5 version tags: arm-ccregs arm-contextidr-el2 arm-gem5-gic-ext arm-gicv2-banked-regs arm-hdlcd-upgrade arm-miscreg-teehbr arm-sme2 arm-sve arm-sysreg-mapping-ns armv8 cpu-pid dvfs-perflevel etherswitch globals-to-root ide-dma-abort isa-is-simobject memory-per-range mempool-sections mempool-to-seworkload multiple-event-queues pci-config-pxcap process-fdmap-rename register-files remove-arm-cpsr-mode-miscreg riscv-dyn-vlen riscv-hext riscv-jvt riscv-pcstate riscv-senvcfg riscv-smrnmi riscv-vconf riscv-vext ruby-block-size-bytes smt-interrupts x86-add-tlb x86-add-xcr0
@@ -196,10 +196,10 @@ _offset=0
 
 [system.realview.sys_counter]
 _enabled=true
-_freq=62500000
+_freq={{ v.get("system.realview.sys_counter:_freq", "62500000") }}
 _value={{ v.get("system.realview.sys_counter:_value", "0") }}
 _increment=1
-_freqTable=62500000 0
+_freqTable={{ v.get("system.realview.sys_counter:_freqTable", "62500000 0") }}
 _activeFreqEntry=0
 _updateTick={{ v.get("system.realview.sys_counter:_updateTick", "0") }}
 pending_freq_update=false

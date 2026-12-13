@@ -55,7 +55,7 @@ Steps
   2. Check: same CPU count in the dump and the YAML; the template has every
      variable of the dictionary; the snapshot is in a state the conversion
      supports (AArch64, no EL2/EL3 state, SME ZA off, consistent SVE length,
-     counter frequency of the gem5 machine; a GICv3 like gem5's, see
+     one counter frequency for all CPUs; a GICv3 like gem5's, see
      check_gic; a disk like gem5's, see check_virtio; one UART and one
      RTC that gem5 can restore, see check_uart_rtc). Any problem stops
      the script: a
@@ -215,12 +215,16 @@ def check_snapshot(cpus, machine):
             errors.append(f"cpu{i}: MPIDR_EL1={mpidr:#x} but gem5 gives this "
                           f"CPU {expected:#x} (affinity of cpu node {i} of "
                           "the YAML: wrong YAML for this snapshot?)")
-        # Counter frequency: the gem5 machine counts at counter_freq (set in
-        # qflex_system.py); if QEMU counted at another one, the guest's
-        # time and timer deadlines would be wrong.
-        if "CNTFRQ_EL0" in r and h(r, "CNTFRQ_EL0") != machine["counter_freq"]:
-            errors.append(f"cpu{i}: CNTFRQ_EL0={h(r, 'CNTFRQ_EL0')} but the "
-                          f"gem5 counter runs at {machine['counter_freq']} Hz")
+    # Counter frequency: the gem5 system counter is shared by all CPUs and
+    # runs at CPU 0's CNTFRQ_EL0 (conversion_dict.py). Every CPU must have
+    # it, with the same non-zero value; otherwise the guest's time and timer
+    # deadlines would be wrong on some CPUs.
+    freqs = {h(r, "CNTFRQ_EL0") for r in cpus if "CNTFRQ_EL0" in r}
+    if any("CNTFRQ_EL0" not in r for r in cpus):
+        errors.append("CNTFRQ_EL0 missing from the dump of some CPUs")
+    elif len(freqs) != 1 or 0 in freqs:
+        errors.append(f"CNTFRQ_EL0 differs between CPUs or is 0: "
+                      f"{sorted(freqs)}")
     return errors
 
 

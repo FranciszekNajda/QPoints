@@ -156,15 +156,14 @@ GEM5_LAYOUT = {
 }
 
 # Machine constants: settings of the QFlex gem5 machine that some transforms
-# need. make_template.py checks them against the references.
+# need. make_template.py checks them against the references. (The counter
+# frequency is not one of them: it comes from the snapshot, CNTFRQ_EL0, see
+# the system counter entries.)
 MACHINE = {
     # gem5 tick at which the checkpoint is restored: the references are
     # written after m5.simulate(1000) (qflex_generate_checkpoint.py), and the
     # template keeps their curTick.
     "restore_tick": 1000,
-    # Frequency of the gem5 system counter (QEMU_CNTFRQ_HZ in
-    # qflex_system.py, = QEMU's CNTFRQ_EL0).
-    "counter_freq": 62_500_000,
     # The disk (convert.py check_virtio). gem5's machine has one PCI device,
     # PciVirtIO + VirtIOBlock (qflex_system.py): attachPciDevice puts the
     # first device at slot 1 (RealView.py), and its queue has queueSize
@@ -822,15 +821,32 @@ entry(var="system.realview.generic_timer:cpu_count", file="machine.yaml",
       note="number of [pe_implementation<N>] timer sections gem5 reads "
       "(0 in the references)")
 # System counter: the clock behind CNTPCT/CNTVCT. gem5 computes the counter
-# at tick t as _value + (t - _updateTick) / period. Starting from the QEMU
-# counter value makes the guest see time continue where it stopped.
+# at tick t as _value + (t - _updateTick) / period, with period = 1 s /
+# _freq. Starting from the QEMU counter value makes the guest see time
+# continue where it stopped.
+#
+# Frequency: QEMU's CNTFRQ_EL0, the frequency the guest kernel read at boot
+# and converts counter ticks to time with. gem5 restores _freq and
+# _freqTable from m5.cpt (SystemCounter::unserialize in generic_timer.cc),
+# so the gem5 counter runs at the snapshot's frequency, whatever the
+# reference machine used. convert.py checks that every CPU has the same
+# CNTFRQ_EL0 (the counter is shared).
+entry(var="system.realview.sys_counter:_freq", file="register-info.json",
+      path="CNTFRQ_EL0", transform="hex_to_int",
+      note="counter frequency in Hz (CNTFRQ_EL0 of CPU 0, checked equal on "
+      "all CPUs)")
+entry(var="system.realview.sys_counter:_freqTable", file="register-info.json",
+      path="CNTFRQ_EL0", transform="counter_freq_table",
+      note="gem5's frequency table: the base frequency, then the 0 that the "
+      "SystemCounter constructor appends; _activeFreqEntry = 0 selects it")
 entry(var="system.realview.sys_counter:_value", file="register-info.json",
       path="CNTPCT_EL0", transform="counter_value",
       note="CNTPCT of CPU 0 (all CPUs share the counter)")
 entry(var="system.realview.sys_counter:_updateTick",
       file="conversion_dict.py", path="restore_tick",
       transform="counter_update_tick",
-      note="the tick at which _value is valid: the restore tick")
+      note="the tick at which _value is valid: the restore tick, rounded "
+      "down to a counter period (period from CNTFRQ_EL0)")
 
 # ===========================================================================
 # Check: every ID register of id_fields.py is converted

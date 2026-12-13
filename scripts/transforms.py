@@ -67,7 +67,7 @@ class Context:
     layout   conversion_dict.GEM5_LAYOUT: slot numbers and sizes of gem5's
              register files
     machine  {"num_cpus", "ram_bytes"} from the machine YAML, plus
-             conversion_dict.MACHINE ("restore_tick", "counter_freq")
+             conversion_dict.MACHINE ("restore_tick", ...)
     var      name of the variable being converted (for error messages)
     """
 
@@ -413,10 +413,28 @@ def evstream_transition_bit(src, ctx):
     return str(bits(hexval(src), 7, 4))
 
 
-def counter_period(machine):
+def counter_freq(ctx):
+    """The counter frequency in Hz: CNTFRQ_EL0 of the snapshot (of CPU 0 for
+    the system counter, which exists once; convert.py checks that all CPUs
+    agree)."""
+    if "CNTFRQ_EL0" not in ctx.regs:
+        raise ConversionError("CNTFRQ_EL0 missing from the dump")
+    freq = hexval(ctx.regs["CNTFRQ_EL0"])
+    if freq == 0:
+        raise ConversionError("CNTFRQ_EL0 = 0")
+    return freq
+
+
+def counter_period(freq):
     """Ticks per counter increment, as gem5 computes it (SystemCounter::
     _period). gem5 ticks are picoseconds: 10^12 / 62.5 MHz = 16000."""
-    return int(round(10**12 / machine["counter_freq"]))
+    return int(round(10**12 / freq))
+
+
+def counter_freq_table(src, ctx):
+    """sys_counter _freqTable: the base frequency (CNTFRQ_EL0), then the 0
+    that the SystemCounter constructor appends to its freqs parameter."""
+    return f"{hexval(src)} 0"
 
 
 def counter_value(src, ctx):
@@ -437,7 +455,7 @@ def counter_update_tick(src, ctx):
     (SystemCounter::updateTick). With _updateTick = the restore tick rounded
     down to a period, the counter at the restore tick is exactly _value."""
     tick = src
-    return str(tick - tick % counter_period(ctx.machine))
+    return str(tick - tick % counter_period(counter_freq(ctx)))
 
 
 # ===========================================================================
@@ -778,6 +796,7 @@ TRANSFORMS = {f.__name__: f for f in [
     pc_plus_4, cpsr_without_flags, cc_regs, int_regs, vec_regs, vec_elems,
     pred_regs, evstream_enabled, evstream_next_tick, evstream_transition_to,
     evstream_transition_bit, counter_value, counter_update_tick,
+    counter_freq_table,
     # GICv3
     gicd_enable_grp0, gicd_enable_grp1ns, gicd_enable_grp1s, gicd_are, gicd_ds,
     spi_bitmap_int, spi_bitmap_bool, spi_pending, spi_pending_latch, spi_bytes,

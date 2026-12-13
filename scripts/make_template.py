@@ -48,8 +48,9 @@ What the script does
          except the ones listed in MACHINE_VARIABLES (the RAM size). A value
          that changes with the machine must not be frozen in the template;
        - the constants of conversion_dict.py match the references: the
-         register-file lines have the sizes GEM5_LAYOUT gives, and curTick and
-         the counter frequency are MACHINE's.
+         register-file lines have the sizes GEM5_LAYOUT gives, and curTick is
+         MACHINE's. (The counter frequency is a variable, from CNTFRQ_EL0:
+         the references' frequency is only its default.)
   2. Writes the template from the reference with the most CPUs (the "base"):
        - the sections that exist once are copied as they are;
        - the sections that exist once per CPU are written once, inside a
@@ -355,7 +356,8 @@ def check_against_base(ref, base):
 def check_constants(base, layout, machine):
     """The constants of conversion_dict.py must describe the gem5 machine of
     the references: the transforms build the register-file lines from
-    GEM5_LAYOUT, and some values are computed from MACHINE."""
+    GEM5_LAYOUT, and some values are computed from MACHINE. The counter
+    frequency is not a constant: it is converted from the snapshot."""
     xc = base.sections[section_name("cpu", base.cpus[0], ".xc.0",
                                     base.num_cpus)]
     vec_elems = layout["vec_reg_bytes"] // 4          # 32-bit elements
@@ -377,11 +379,6 @@ def check_constants(base, layout, machine):
     if cur_tick != machine["restore_tick"]:
         fail(f"{base.path}: curTick={cur_tick} but MACHINE['restore_tick'] = "
              f"{machine['restore_tick']} in conversion_dict.py")
-    freq = int(base.sections["system.realview.sys_counter"]["_freq"])
-    if freq != machine["counter_freq"]:
-        fail(f"{base.path}: counter frequency {freq} but "
-             f"MACHINE['counter_freq'] = {machine['counter_freq']} in "
-             f"conversion_dict.py")
 
 
 # ===========================================================================
