@@ -105,22 +105,14 @@ OUTDIR=sim_outs/${EXPERIMENT}/${SNAPSHOT}
 mkdir -p $OUTDIR
 touch ${OUTDIR}
 
-# The boot flash. m5.cpt has two memory stores: store1 is the RAM (dumped
-# by parallel-qemu) and store0 the boot flash at address 0. QEMU's flash
-# devices have no drive behind them, so the guest state there is empty:
-# store0 is a file of zeros, of the size m5.cpt gives it (gem5 stops if the
-# file is missing). truncate makes it sparse: it takes no space.
+# The boot flash. m5.cpt has two memory stores: store1 is the RAM and
+# store0 the boot flash at address 0 (QEMU's virt.flash0 with the firmware,
+# then virt.flash1 with the EFI variables). parallel-qemu dumps both.
 STORE0="${CKPT_DIR}/system.physmem.store0.pmem"
 if [[ ! -f "$STORE0" ]]; then
-  STORE0_SIZE=$(awk '/^\[system.physmem.store0\]/ {s=1; next}
-                     /^\[/ {s=0}
-                     s && /^range_size=/ {sub("range_size=", ""); print; exit}' \
-                "${CKPT_DIR}/m5.cpt")
-  if [[ -z "$STORE0_SIZE" ]]; then
-    echo "ERROR: no [system.physmem.store0] range_size in ${CKPT_DIR}/m5.cpt"
-    exit 1
-  fi
-  truncate -s "$STORE0_SIZE" "$STORE0" || exit 1
+  echo "ERROR: no $STORE0: take the snapshot again with a parallel-qemu"
+  echo "       that dumps the flash"
+  exit 1
 fi
 
 # The disk. The checkpoint holds the state of the disk device (m5.cpt,

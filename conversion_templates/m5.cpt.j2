@@ -1,5 +1,5 @@
 {#- m5.cpt template of the QFlex gem5 machine, made by make_template.py
-    on Sat Dec  5 17:40:05 2026. Do not edit: edit the references,
+    on Wed Dec  9 12:16:09 2026. Do not edit: edit the references,
     conversion_dict.py or make_template.py and run it again.
     References: ref_1cpu_8gb.m5.cpt, ref_2cpu_8gb.m5.cpt, ref_4cpu_16gb.m5.cpt, ref_4cpu_4gb.m5.cpt, ref_4cpu_8gb.m5.cpt
     gem5 version tags: arm-ccregs arm-contextidr-el2 arm-gem5-gic-ext arm-gicv2-banked-regs arm-hdlcd-upgrade arm-miscreg-teehbr arm-sme2 arm-sve arm-sysreg-mapping-ns armv8 cpu-pid dvfs-perflevel etherswitch globals-to-root ide-dma-abort isa-is-simobject memory-per-range mempool-sections mempool-to-seworkload multiple-event-queues pci-config-pxcap process-fdmap-rename register-files remove-arm-cpsr-mode-miscreg riscv-dyn-vlen riscv-hext riscv-jvt riscv-pcstate riscv-senvcfg riscv-smrnmi riscv-vconf riscv-vext ruby-block-size-bytes smt-interrupts x86-add-tlb x86-add-xcr0
@@ -121,19 +121,6 @@ currState=0
 prvEvalTick=0
 
 [system.realview.gic.maint_int]
-
-[system.realview.gic.its]
-gitsControl=2147483648
-gitsTyper=805453569
-gitsCbaser=0
-gitsCreadr=0
-gitsCwriter=0
-gitsIidr=0
-tableBases=74027918874902528 290200700988686336 0 0 0 0 0 0
-
-[system.realview.gic.its.power_state]
-currState=0
-prvEvalTick=0
 
 [system.realview.generic_timer]
 cpu_count={{ v.get("system.realview.generic_timer:cpu_count", "0") }}
@@ -1742,8 +1729,17 @@ symtab.size=0
 [system.release]
 
 [system.realview.bootmem]
-currState=0
-prvEvalTick=0
+readState=255
+writeState=0
+statusRegister=128
+
+[system.realview.bootmem.blocks]
+locked=false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false false
+
+[system.realview.bootmem.programBuffer]
+buffer=
+bytesWritten=0
+blockPointer=0
 
 [system.realview.bootmem.power_state]
 currState=0
