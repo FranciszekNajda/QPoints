@@ -395,14 +395,17 @@ def check_virtio(virtio, gic_cpus, machine, defaults):
     elif (cfg[6] >> 4) & 1:
         errors.append("disk has PCI capabilities (Status.CapList = 1): gem5 "
                       "does not restore them")
-    # Virtio device: a block device, no interrupt pending (gem5 does not
-    # checkpoint interruptDeliveryPending), supported features.
+    # Virtio device: a block device, at most the queue interrupt pending
+    # (ISR bit 0, converted to interruptDeliveryPending), supported
+    # features. ISR bit 1 (configuration change) does not exist in gem5's
+    # PciVirtIO.
     if v["device_id"] != 2:
         errors.append(f"virtio device id {v['device_id']}, gem5's disk is a "
                       "block device (2)")
-    if h(v["isr"]):
-        errors.append(f"ISR={v['isr']}: a disk interrupt was pending, gem5 "
-                      "cannot restore it (take the snapshot again)")
+    if h(v["isr"]) & ~1:
+        errors.append(f"ISR={v['isr']}: a configuration-change interrupt was "
+                      "pending, gem5's PciVirtIO only has the queue interrupt "
+                      "(take the snapshot again)")
     extra = h(v["guest_features"]) & ~machine["virtio_blk_features"]
     if extra:
         errors.append(f"guest features {v['guest_features']} include "

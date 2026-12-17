@@ -732,8 +732,16 @@ entry(var="intr:intStatus", file="gic-info.json", path="interrupt_request",
 # disk would be at reset while the guest driver believes it is ready.
 # convert.py checks the assumptions before converting (check_virtio: one
 # legacy virtio-blk at the gem5 slot, INTx, a single I/O BAR, no PCI
-# capability, ISR 0, supported features, one queue of gem5's size, legacy
-# ring layout, no request in flight or waiting).
+# capability, at most the queue interrupt pending in the ISR, supported
+# features, one queue of gem5's size, legacy ring layout, no request in
+# flight or waiting).
+#
+# Pending interrupt: QEMU drains the disk before the snapshot (vm_stop ->
+# bdrv_drain_all), so every request is completed and in the used ring. But
+# the vCPUs are already paused, so the guest may not have handled the
+# completion interrupt yet: the ISR is then 1. The GIC entries restore the
+# interrupt line (pending SPI); interruptDeliveryPending restores the ISR
+# the guest's handler reads, so that it processes the used ring.
 #
 # Not converted (gem5 reset values): the PCI capabilities (pmcap, msicap,
 # msixcap, pxcap: the device has none, checked) and the disk content (the
@@ -743,6 +751,10 @@ entry(var=f"{P}:_config.data", file="virtio-info.json", path="pci.config",
       transform="pci_config_header",
       note="the 64-byte PCI header (ids, Command, BAR0, interrupt pin). gem5 "
       "recomputes its BARs from it on restore (PciEndpoint::unserialize)")
+entry(var=f"{P}:interruptDeliveryPending", file="virtio-info.json",
+      path="virtio.isr", transform="bit0_bool",
+      note="ISR bit 0: queue interrupt raised, not yet read by the guest "
+      "(bit 1, configuration change, is checked 0)")
 entry(var=f"{P}.vio:guestFeatures", file="virtio-info.json",
       path="virtio.guest_features", transform="hex_to_int",
       note="features the driver accepted (checked against "

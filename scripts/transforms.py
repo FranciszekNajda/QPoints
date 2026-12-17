@@ -766,7 +766,8 @@ def pci_config_header(src, ctx):
 
 def bit0_bool(src, ctx):
     """Bit 0 of a QEMU register as gem5's true/false (the PL031 has a single
-    interrupt, the alarm, in bit 0 of RIS and IMSC)."""
+    interrupt, the alarm, in bit 0 of RIS and IMSC; the virtio ISR has the
+    queue interrupt in bit 0)."""
     return _bool(bit(hexval(src), 0))
 
 
