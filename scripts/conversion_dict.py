@@ -71,6 +71,10 @@ Fields of an entry
                                      and RTC, as "uart.<key>" and
                                      "rtc.<key>" (see convert.py
                                      uart_rtc_source)
+               "flash-info.json"     the QEMU boot flash parameters of the
+                                     snapshot (qflex-pflash.c): its
+                                     "banks" list, one entry per
+                                     pflash_cfi01 bank
                "machine.yaml"        the device tree of the QEMU machine
                                      (convert.py --yaml): "num_cpus" (number
                                      of cpu@N nodes) or "ram_bytes" (size of
@@ -100,7 +104,8 @@ CONVERSION = {}
 
 # Possible values of the "file" field
 FILES = {"register-info.json", "gic-info.json", "virtio-info.json",
-         "uart-rtc-info.json", "machine.yaml", "conversion_dict.py", None}
+         "uart-rtc-info.json", "flash-info.json", "machine.yaml",
+         "conversion_dict.py", None}
 
 
 def entry(var, file, path, transform, default=None, note=None):
@@ -808,6 +813,26 @@ entry(var=f"{R}:maskInt", file="uart-rtc-info.json", path="rtc.im",
 entry(var=f"{R}:pendingInt", file="uart-rtc-info.json",
       path=["rtc.is", "rtc.im"], transform="rtc_pending",
       note="RTCMIS: raised and enabled")
+
+# ===========================================================================
+# Boot flash (flash-info.json)
+# ===========================================================================
+# The flash content is not in m5.cpt: parallel-qemu writes it to
+# system.physmem.store0.pmem, which gem5 loads as is. gem5's CfiMemory
+# (one for all of QEMU's flash banks, RealView.py) also keeps a lock flag
+# per erase block in m5.cpt ([system.realview.bootmem.blocks] locked), one
+# value per block of blk_size. qflex_system.py builds the CfiMemory with
+# QEMU's sector length (flash-info.json), so the list must have the same
+# number of blocks; the template's (from the references, built with
+# CfiMemory's default block size) would not. QEMU's pflash_cfi01 does not
+# emulate block locking (lock commands are accepted and ignored), so every
+# block is unlocked.
+# The command state (readState = read array, writeState = none, status
+# ready) keeps gem5's reset value: parallel-qemu only dumps a flash in
+# read-array mode (qflex-pflash.c).
+entry(var="system.realview.bootmem.blocks:locked", file="flash-info.json",
+      path="banks", transform="flash_unlocked_blocks",
+      note="one 'false' per erase block of all banks (num-blocks)")
 
 # ===========================================================================
 # Machine (values that exist once)

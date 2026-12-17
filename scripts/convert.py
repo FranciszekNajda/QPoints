@@ -31,6 +31,8 @@ Inputs
   --uart-rtc           the QEMU PL011/PL031 dump of the same snapshot
                        (default: uart-rtc-info.json next to
                        register-info.json)
+  --flash              the QEMU boot flash parameters of the same snapshot
+                       (default: flash-info.json next to register-info.json)
   --yaml               the device tree of the QEMU machine (dtc -O yaml). It
                        gives the CPU count, the MPIDR affinity of each CPU
                        and the RAM size. Use the same YAML
@@ -462,6 +464,27 @@ def uart_rtc_source(dump):
     return src
 
 
+def check_flash(dump):
+    """Return the list of errors for the boot flash parameters: the lock
+    list of m5.cpt is computed from them (conversion_dict.py). gem5's
+    CfiMemory has one block size for all banks, so they must share it.
+    qflex_system.py checks the rest when it builds the CfiMemory."""
+    if dump.get("format") != "qemu-pflash-dump":
+        return [f"flash-info.json: unknown format {dump.get('format')!r}"]
+    banks = dump.get("banks", [])
+    if not banks:
+        return ["flash-info.json: no flash bank"]
+    errors = []
+    for b in banks:
+        if b["size"] != b["num-blocks"] * b["sector-length"]:
+            errors.append(f"flash bank {b['name']}: size {b['size']} is not "
+                          "num-blocks x sector-length")
+    if len({b["sector-length"] for b in banks}) != 1:
+        errors.append("flash banks have different sector lengths, gem5's "
+                      "CfiMemory has one block size")
+    return errors
+
+
 def check_uart_rtc(dump):
     """Return (errors, warnings) for the UART (PL011) and RTC (PL031): states
     gem5's Pl011 and PL031 cannot restore. Each check matches an assumption
@@ -599,6 +622,8 @@ def main():
                     "to register_info)")
     ap.add_argument("--uart-rtc", help="QEMU uart-rtc-info.json (default: "
                     "next to register_info)")
+    ap.add_argument("--flash", help="QEMU flash-info.json (default: next "
+                    "to register_info)")
     ap.add_argument("--yaml", required=True, help="machine device tree (YAML)")
     ap.add_argument("-o", "--output", required=True, help="m5.cpt to write")
     ap.add_argument("--template",
@@ -653,6 +678,17 @@ def main():
              "written by parallel-qemu since qflex-uart-rtc.c; give it with "
              "--uart-rtc)")
     uart_rtc = json.load(open(uart_rtc_path))
+    # The flash parameters: {"banks": [...]}. gem5 builds its CfiMemory
+    # from them (qflex_system.py), and the per-block lock list of m5.cpt
+    # must match: required.
+    flash_path = args.flash or os.path.join(
+        os.path.dirname(os.path.abspath(args.register_info)),
+        "flash-info.json")
+    if not os.path.exists(flash_path):
+        fail(f"{flash_path} not found (flash parameters of the snapshot, "
+             "written by parallel-qemu since qflex-pflash.c; give it with "
+             "--flash)")
+    flash = json.load(open(flash_path))
     cdict = load_module(args.dict, "conversion_dict")
     conversion = cdict.CONVERSION
     template_text = open(args.template).read()
@@ -678,7 +714,8 @@ def main():
     errors = (check_snapshot(cpus, machine)
               + check_gic(gic, gic_cpus, cpus, defaults, machine)
               + check_virtio(virtio, gic_cpus, machine, defaults)
-              + uart_rtc_errors)
+              + uart_rtc_errors
+              + check_flash(flash))
     if errors:
         fail("the snapshot is in a state the conversion does not support:\n  "
              + "\n  ".join(errors))
@@ -704,7 +741,9 @@ def main():
                                  "virtio-info.json":
                                      virtio_source(virtio["devices"][0]),
                                  "uart-rtc-info.json":
-                                     uart_rtc_source(uart_rtc)},
+                                     uart_rtc_source(uart_rtc),
+                                 "flash-info.json":
+                                     {"banks": flash.get("banks", [])}},
                                 defaults, cdict, machine, stats)
 
     # ---- step 4: render ------------------------------------------------------

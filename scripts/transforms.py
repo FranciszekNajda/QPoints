@@ -789,6 +789,22 @@ def rtc_time(src, ctx):
 
 
 # ===========================================================================
+# Boot flash (flash-info.json)
+# ===========================================================================
+
+def flash_unlocked_blocks(src, ctx):
+    """[system.realview.bootmem.blocks] locked: gem5's CfiMemory keeps one
+    lock flag per erase block, as true/false. The list has one entry per
+    block of all the flash banks (num-blocks of each bank, in address
+    order), all false: QEMU's pflash_cfi01 does not emulate block locking,
+    so no block of the guest's flash is locked."""
+    n = sum(int(bank["num-blocks"]) for bank in src)
+    if n == 0:
+        raise ConversionError("flash-info.json: no erase block")
+    return " ".join(["false"] * n)
+
+
+# ===========================================================================
 # Every transform, by the name used in conversion_dict.py
 # ===========================================================================
 TRANSFORMS = {f.__name__: f for f in [
@@ -808,4 +824,6 @@ TRANSFORMS = {f.__name__: f for f in [
     pci_config_header,
     # UART and RTC
     bit0_bool, rtc_pending, rtc_time,
+    # boot flash
+    flash_unlocked_blocks,
 ]}
