@@ -1,6 +1,6 @@
 if [[ "$1" == "-h" || "$1" == "--help" ]]; then
   cat <<'EOF'
-Usage: run_gem5.sh --gem5-ckp-dir DIR --experiment NAME --snapshot NAME --inst N --cores N [--cpu MODEL] [--yaml FILE] [--qcow2 FILE] [--debug-flags FLAGS] [--branch-trace]
+Usage: run_gem5.sh --gem5-ckp-dir DIR --experiment NAME --snapshot NAME --inst N --cores N --yaml FILE [--cpu MODEL] [--qcow2 FILE] [--debug-flags FLAGS] [--branch-trace]
 
 Arguments (required):
   --gem5-ckp-dir  Checkpoint root directory (the run/ folder of the qflex
@@ -9,10 +9,13 @@ Arguments (required):
   --snapshot      Snapshot name
   --inst          Instruction count
   --cores         Number of cores (must match the device tree)
+  --yaml          QEMU device tree of the snapshot's machine, as YAML.
+                  qflex boot --gem5 writes it to <gem5-ckp-dir>/machine.yaml.
+                  No default: gem5 builds its machine from it, so it must
+                  be the YAML of the machine the snapshot was taken on.
 
 Optional:
   --cpu           CPU model: atomic (default), minor, hpi, o3
-  --yaml          QEMU device tree as YAML (default: ../dtb/virt.yaml)
   --qcow2         QEMU image holding the snapshot, used once to extract the
                   disk (default: <gem5-ckp-dir>/root.qcow2)
   --debug-flags   gem5 debug flags (default: All)
@@ -24,7 +27,8 @@ The disk:
   sparse copy in the output directory, because gem5 writes to the disk.
 
 Example:
-  run_gem5.sh --gem5-ckp-dir /checkpoints --experiment OoO --snapshot snapshot_0 --inst 100000 --cores 1 --branch-trace
+  run_gem5.sh --gem5-ckp-dir /checkpoints --experiment OoO --snapshot snapshot_0 --inst 100000 --cores 1 \
+      --yaml /checkpoints/machine.yaml --branch-trace
 EOF
   exit 0
 fi
@@ -40,7 +44,7 @@ INST=""
 CORES=""
 BRANCH_TRACE=""
 CPU="atomic"
-YAML="$(pwd)/../dtb/virt.yaml"
+YAML=""
 QCOW2=""
 DEBUG_FLAGS="All"
 
@@ -93,8 +97,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "$GEM5_CKP_DIR" || -z "$EXPERIMENT" || -z "$SNAPSHOT" || -z "$INST" || -z "$CORES" ]]; then
+if [[ -z "$GEM5_CKP_DIR" || -z "$EXPERIMENT" || -z "$SNAPSHOT" || -z "$INST" || -z "$CORES" || -z "$YAML" ]]; then
   echo "Missing required arguments."
+  [[ -z "$YAML" && -n "$GEM5_CKP_DIR" ]] && \
+    echo "  --yaml: the machine's device tree (qflex boot --gem5 writes ${GEM5_CKP_DIR}/machine.yaml)"
+  exit 1
+fi
+if [[ ! -f "$YAML" ]]; then
+  echo "ERROR: $YAML not found"
   exit 1
 fi
 
