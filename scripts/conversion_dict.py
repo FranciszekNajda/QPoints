@@ -722,6 +722,15 @@ entry(var="intr:interrupts", file="gic-info.json", path="interrupt_request",
       transform="irq_lines")
 entry(var="intr:intStatus", file="gic-info.json", path="interrupt_request",
       transform="irq_status")
+# BaseCPU::unserialize (src/cpu/base.cc) also reads the interrupt controller
+# from the [cpus<N>.xc.0] section (interrupts[i]->unserialize in the xc.%i
+# loop), and the controller is read from its own section too: whichever comes
+# last wins. Both copies get the same converted value, so the order does not
+# matter (otherwise a raised IRQ line could be reset to false on restore).
+entry(var="xc:interrupts", file="gic-info.json", path="interrupt_request",
+      transform="irq_lines", note="copy of intr:interrupts read by BaseCPU")
+entry(var="xc:intStatus", file="gic-info.json", path="interrupt_request",
+      transform="irq_status", note="copy of intr:intStatus read by BaseCPU")
 
 # ===========================================================================
 # Disk: legacy virtio-pci block device (virtio-info.json)
